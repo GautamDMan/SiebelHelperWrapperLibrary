@@ -1,10 +1,9 @@
 /**
- * Example: showcases every function in helpers.js
+ * Example: showcases every function in helpers.js (v1.1.0)
  * Place in: siebel/custom/helpers-example.js
- * Applet:   any form or list applet (e.g. Contact Form Applet)
+ * Applet:   any list or form applet (e.g. Contact List Applet)
  *
- * Field/control names below (Status, Type, Id, Last Name, ...) are placeholders.
- * Replace with names from your own applet.
+ * Field, control and applet names below are placeholders; replace them with your own.
  */
 if (typeof SiebelAppFacade.HelpersExamplePM === "undefined") {
   SiebelJS.Namespace("SiebelAppFacade.HelpersExamplePM");
@@ -18,118 +17,138 @@ if (typeof SiebelAppFacade.HelpersExamplePM === "undefined") {
       }
       SiebelJS.Extend(HelpersExamplePM, SiebelAppFacade.PresentationModel);
 
+      /* ================================================================
+       * Init: register events and guards (runs once, before data loads)
+       * ============================================================== */
       HelpersExamplePM.prototype.Init = function () {
         SiebelAppFacade.HelpersExamplePM.superclass.Init.apply(this, arguments);
         var pm = this;
 
-        /* ------------------------------------------------------------
-         * 1. EVENTS: onChange / before / after
-         * ---------------------------------------------------------- */
+        // --- Debug flag: also available via ?helpersDebug=1 or profile attr HelpersDebug=Y
+        H.setDebug(true);                                        // setDebug
 
-        // React when any field value changes
+        // --- onChange: react to any field change
         H.onChange(pm, "FieldChange", function (control, value) {
-          H.log("Field changed", { control: control.GetName(), value: value });
+          H.log("Field changed", { control: control.GetName(), value: value });   // log
         });
 
-        // Run after NewRecord: set defaults
+        // --- after: set defaults after NewRecord
         H.after(pm, "InvokeMethod", function (method) {
-          if (method === "NewRecord") {
-            H.setValue(pm, "Status", "Open");           // setValue
+          if (method === "NewRecord") H.setValue(pm, "Status", "Open");           // setValue
+        });
+
+        // --- before: block save when a mandatory field is empty (return false cancels)
+        H.before(pm, "InvokeMethod", function (method) {
+          if (method === "WriteRecord" && !H.field(pm, "Last Name")) {            // field
+            H.toast("Last Name is required", "error");                            // toast
+            return false;
           }
         });
 
-        // Run before WriteRecord: block save when a field is empty
-        H.before(pm, "InvokeMethod", function (method) {
-          if (method === "WriteRecord" && !H.field(pm, "Last Name")) {   // field
-            H.log("Save blocked: Last Name is empty");
-            return false;                                // cancel the method
-          }
+        // --- guard: disable DeleteRecord for closed records (greys out button/menu)
+        H.guard(pm, "DeleteRecord", function () {
+          return H.field(pm, "Status") !== "Closed";
         });
       };
 
+      /* ================================================================
+       * Setup: data and PM access
+       * ============================================================== */
       HelpersExamplePM.prototype.Setup = function () {
         SiebelAppFacade.HelpersExamplePM.superclass.Setup.apply(this, arguments);
         var pm = this;
 
-        /* ------------------------------------------------------------
-         * 2. ACCESS: view / applet / pm / control
-         * ---------------------------------------------------------- */
-        var view       = H.view();                       // active view
-        var activeApp  = H.applet();                     // active applet
-        var otherPM    = H.pm("Contact List Applet");    // PM of a named applet (may be null)
-        var statusCtl  = H.control(pm, "Status");        // control object
+        // --- Access: view / applet / pm / control
+        var view      = H.view();                                // view
+        var applet    = H.applet();                              // applet (active)
+        var otherPM   = H.pm("Contact Form Applet");             // pm (may be null)
+        var statusCtl = H.control(pm, "Status");                 // control
         H.log("View", view.GetName());
-        H.log("Control", statusCtl && statusCtl.GetName());
 
-        /* ------------------------------------------------------------
-         * 3. DATA: record / records / field
-         * ---------------------------------------------------------- */
-        var rec   = H.record(pm);                        // { "Last Name": "...", ... }
-        var all   = H.records(pm);                       // array of records (current page)
-        var email = H.field(pm, "Email", "n/a");         // with fallback
-        H.log("Current record", rec);
-        H.log("Rows loaded", all.length);
-        H.log("Email", email);
+        // --- Records and fields
+        var rec   = H.record(pm);                                // record
+        var rows  = H.records(pm);                               // records
+        var email = H.field(pm, "Email", "n/a");                 // field with fallback
+        H.log("Rows loaded", rows.length);
 
-        /* ------------------------------------------------------------
-         * 4. METHODS: canInvoke / invoke
-         * ---------------------------------------------------------- */
-        if (H.canInvoke(pm, "NewRecord")) {
-          H.log("NewRecord is available");
-        }
-        // Invoke with a plain object, converted to PropertySet for you
-        H.invoke(pm, "GotoView", { ViewName: "Contact List View" });
+        // --- List helpers
+        var idx = H.findRow(pm, "Last Name", "Smith");           // findRow (-1 if absent)
+        if (idx >= 0) H.selectRow(pm, idx);                      // selectRow
+        H.selectWhere(pm, "Status", "Open");                     // selectWhere
+        H.log("Selected index", H.selectedIndex(pm));            // selectedIndex
+        // H.drilldown(pm, "Last Name");                         // drilldown on selected row
 
-        /* ------------------------------------------------------------
-         * 5. PROPERTYSETS: toPS / fromPS
-         * ---------------------------------------------------------- */
-        var ps = H.toPS({
-          Name: "Demo",
-          Items: { Key: "A", Value: "1" }                // nested object becomes a child PS
-        });
-        H.log("Round trip", H.fromPS(ps));               // { Name: "Demo", _children: [{...}] }
+        // --- Methods
+        if (H.canInvoke(pm, "NewRecord")) H.log("NewRecord is available");   // canInvoke
+        // H.invoke(pm, "GotoView", { ViewName: "Contact List View" });      // invoke
 
-        /* ------------------------------------------------------------
-         * 6. BUSINESS SERVICE: callBS (Promise)
-         * ---------------------------------------------------------- */
-        H.callBS("Workflow Process Manager", "RunProcess", {
+        // --- PropertySets
+        var ps = H.toPS({ Name: "Demo", Items: { Key: "A", Value: "1" } });  // toPS
+        H.log("Round trip", H.fromPS(ps));                                   // fromPS
+
+        // --- Business service: busy indicator is shown and cleared automatically
+        H.callBS("Workflow Process Manager", "RunProcess", {                 // callBS
           ProcessName: "My Sample Workflow",
           RowId: H.field(pm, "Id")
         })
-        .then(function (res) { H.log("Workflow result", res); })
-        .catch(function (err) { H.log("Workflow failed: " + err.message); });
+        .then(function (res) { H.toast("Workflow finished", "success"); H.log("Result", res); })
+        .catch(function (err) { H.toast(err.message, "error"); });
 
-        /* ------------------------------------------------------------
-         * 7. QUERY: query (run on a list applet)
-         * ---------------------------------------------------------- */
-        // H.query(pm, { Status: "Open", Type: "Call" });
+        // Skip the busy indicator for quick background calls
+        // H.callBS("My Service", "Ping", {}, { busy: false });
 
-        /* ------------------------------------------------------------
-         * 8. MISC: profile / debounce
-         * ---------------------------------------------------------- */
-        H.log("Login name", H.profile("Login Name"));
+        // --- Manual busy indicator
+        H.busy(true);                                                        // busy
+        H.busy(false);
 
-        var onSearchInput = H.debounce(function (text) {
-          H.log("Search for", text);
-        }, 400);
-        onSearchInput("sie");                            // only the last call within 400ms runs
+        // --- Query (list applets)
+        // H.query(pm, { Status: "Open", Type: "Call" });                    // query
+
+        // --- LOV (verify the returned shape on your IP version)
+        H.log("Status LOV", H.lov(pm, "Status"));                            // lov
+
+        // --- attempt: never let a lookup break the applet
+        var safeVal = H.attempt(function () {                                // attempt
+          return H.pm("Missing Applet").Get("GetRecordSet")[0].Id;
+        }, "none");
+        H.log("Safe value", safeVal);
+
+        // --- Misc
+        H.log("Login", H.profile("Login Name"));                             // profile
+        var onSearch = H.debounce(function (text) { H.log("Search", text); }, 400);   // debounce
+        onSearch("sie");
       };
 
+      /* ================================================================
+       * ShowUI: DOM work (applet is rendered by now)
+       * ============================================================== */
       HelpersExamplePM.prototype.ShowUI = function () {
         SiebelAppFacade.HelpersExamplePM.superclass.ShowUI.apply(this, arguments);
         var pm = this;
 
-        /* ------------------------------------------------------------
-         * 9. DOM: $applet / $control / show / readonly
-         * ---------------------------------------------------------- */
-        var $applet = H.$applet(pm);
-        $applet.addClass("my-custom-applet");
+        H.$applet(pm).addClass("my-custom-applet");                          // $applet
 
-        var $status = H.$control(pm, "Status");
-        H.readonly($status, true);                       // make the field read-only
+        var $status = H.$control(pm, "Status");                              // $control
+        H.readonly($status, true);                                           // readonly
 
         var $notes = H.$control(pm, "Comments");
-        H.show($notes, H.field(pm, "Type") === "Call");  // show only for calls
+        H.show($notes, H.field(pm, "Type") === "Call");                      // show
+
+        // lockFields: re-evaluates every time the selected record changes
+        var applyLock = H.lockFields(pm, ["Last Name", "Email"], function (rec) {   // lockFields
+          return rec.Status === "Closed";
+        });
+        applyLock();                                                         // apply to the current record
+      };
+
+      /* ================================================================
+       * Popups (call from a button handler or PR event)
+       * ============================================================== */
+      HelpersExamplePM.prototype.OpenAccountPick = function () {
+        H.popup(this, "Account", "pick");                                    // popup (or "mvg")
+      };
+      HelpersExamplePM.prototype.CloseAnyPopup = function () {
+        H.closePopup();                                                      // closePopup
       };
 
       return HelpersExamplePM;

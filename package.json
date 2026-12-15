@@ -1,0 +1,25 @@
+{
+  "name": "siebel-openui-helpers",
+  "version": "1.1.0",
+  "description": "Helper library for Siebel Open UI development",
+  "main": "helpers.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "jest",
+    "build": "terser helpers.js --compress --mangle --comments \"/^!/\" -o helpers.min.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "jquery": "^4.1.0",
+    "terser": "^5.51.4"
+  },
+  "jest": {
+    "testEnvironment": "jsdom"
+  }
+}
